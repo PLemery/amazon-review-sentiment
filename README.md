@@ -83,7 +83,7 @@ python scripts/train_m2_baselines.py
 
 The training command evaluates Naive Bayes with Bag of Words and Logistic Regression with TF-IDF against a majority-class baseline on the same held-out test set. It writes metrics, class reports, confusion matrices, informative-feature charts, and ten reproducible misclassified examples to `outputs/m2/`.
 
-## Reproduce Milestone 3: Neural Network
+## Reproduce Milestone 4: Neural Network
 
 After creating the sample above, run:
 
@@ -91,17 +91,23 @@ After creating the sample above, run:
 python scripts/train_neural_network.py
 ```
 
-This trains a feedforward neural network in PyTorch on the same TF-IDF features and is tested on the same 20% test set as the baselines. 10% of the training set is held out for validation and early stopping, so the network trains on 72% of the data while the baselines train on the full 80%. The command takes about 10 seconds on a laptop CPU and writes metrics, a class report, a confusion matrix, and training/validation loss curves to `outputs/m3/`. It saves the model to `models/feedforward_nn_tfidf_pipeline.joblib`.
+This trains a feedforward neural network in PyTorch on TF-IDF features and tests it on the same 20% test set as the baselines. 10% of the training set is held out for validation and early stopping, so the network trains on 72% of the data while the baselines train on the full 80%.
+
+Changes since Milestone 3, each chosen on the validation set: the input is the review's Summary (title) plus its Text, the TF-IDF vocabulary is 30,000 words and phrases instead of 10,000, and per-class cutoffs tuned on validation are built into the last layer's bias. The baselines still use Text only with 10,000 features.
+
+The command takes about 20 seconds on a laptop CPU and writes metrics, a class report, a confusion matrix, and training/validation loss curves to `outputs/m4/`. It saves the model to `models/feedforward_nn_tfidf_pipeline.joblib`.
 
 The saved model stores the network's weights as NumPy arrays, so the Streamlit app runs it with NumPy and does not need PyTorch installed. PyTorch is only needed for training.
 
-## Reproduce Milestone 3: DistilBERT
+## Reproduce Milestone 4: DistilBERT
 
 ```sh
 caffeinate -i python scripts/train_distilbert.py   # on Mac, caffeinate keeps the computer awake; elsewhere drop it
 ```
 
-This fine-tunes the pretrained `distilbert-base-uncased` model (Hugging Face Transformers) for 2 epochs on the same training, validation, and test sets as the neural network above. The first run downloads the pretrained model (about 260 MB). Training takes about 30 minutes on an Apple Silicon Mac GPU (M3 Pro) and much longer on a CPU only. Results can differ slightly between runs on a GPU, even with the same seed. Results go to `outputs/m3/` and the fine-tuned model to `models/distilbert/`. The Streamlit app does not use this model.
+This fine-tunes the pretrained `distilbert-base-uncased` model (Hugging Face Transformers) for 3 epochs, keeping the epoch with the best validation macro F1, on the same training, validation, and test sets as the neural network above.
+
+Changes since Milestone 3, each chosen on the validation set: Summary + Text input, a learning rate that warms up then decays, long reviews keep their first and last 127 tokens instead of only the first 254, class-weighted focal loss, and per-class cutoffs built into the classifier's bias. The first run downloads the pretrained model (about 260 MB). Training takes about 40 minutes on an Apple Silicon Mac GPU (M3 Pro) and much longer on a CPU only. Results can differ slightly between runs on a GPU, even with the same seed. Results go to `outputs/m4/` and the fine-tuned model to `models/distilbert/`. The Streamlit app does not use this model.
 
 ## Links
 

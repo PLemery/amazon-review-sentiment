@@ -24,6 +24,12 @@ Transformers and to help write the neural network and DistilBERT code, their
 training scripts, and their tests. All results come from actually running the
 code; none were made up.
 
+## Improving the neural network and DistilBERT (Milestone 4)
+
+AI assistance (Claude Code) was used to research ways to improve the two
+models, write experiment code to test them, and add the changes that helped
+to the training scripts. All results come from actually running the code.
+
 ## M3 Streamlit reporting improvements
 
 AI assistance was used to connect the Streamlit comparison tab to the team's
