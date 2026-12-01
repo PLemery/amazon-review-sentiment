@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 import torch
@@ -19,25 +20,20 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.train_neural_network import prepare_data, review_input, save_loss_curves, to_ints, tune_cutoffs  # noqa: E402
-from src.text_preprocessing import clean_text  # noqa: E402
+from src.distilbert_pipeline import MAX_TOKENS, DistilBertPipeline, encode  # noqa: E402,F401
 from src.training_utils import LABELS, calculate_metrics, save_confusion_matrix  # noqa: E402
 
 MODEL_NAME = "distilbert-base-uncased"
-MAX_TOKENS = 256  # 94% of training reviews fit completely
-KEEP = (MAX_TOKENS - 2) // 2  # longer reviews keep their first and last 127 tokens (people often sum up at the end)
 tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
 DEVICE = "mps" if torch.backends.mps.is_available() else "cpu"  # Mac GPU if available
 
 
 def batches(texts, labels, batch_size=16, shuffle=False):
     """Yield (tokens, labels) one batch at a time, padded only to the longest review in the batch."""
-    texts = [clean_text(t) for t in texts]  # same HTML removal / "isn't" -> "is not" as the other models
     order = np.random.permutation(len(labels)) if shuffle else np.arange(len(labels))
     for start in range(0, len(labels), batch_size):
         rows = order[start:start + batch_size]
-        ids = tokenizer([texts[i] for i in rows], add_special_tokens=False)["input_ids"]
-        ids = [[tokenizer.cls_token_id] + (x[:KEEP] + x[-KEEP:] if len(x) > 2 * KEEP else x) + [tokenizer.sep_token_id]
-               for x in ids]
+        ids = encode(tokenizer, [texts[i] for i in rows])  # same cleaning and long-review cut as the app
         tokens = tokenizer.pad({"input_ids": ids}, return_tensors="pt")
         yield tokens, torch.tensor(labels[rows])
 
@@ -134,11 +130,10 @@ def main():
     save_confusion_matrix(name, y_true, y_pred, args.output_dir, title="DistilBERT (fine-tuned) Confusion Matrix")
     save_loss_curves(history, args.output_dir, name, "DistilBERT (fine-tuned)", loss_name="Class-weighted focal loss")
 
-    model.save_pretrained(args.models_dir / name)  # ~260 MB; not used by the app
-    tokenizer.save_pretrained(args.models_dir / name)
+    joblib.dump(DistilBertPipeline(model, tokenizer), args.models_dir / f"{name}_pipeline.joblib")  # ~256 MB, used by the app
 
     print(pd.DataFrame([metrics]).to_string(index=False, float_format=lambda v: f"{v:.4f}"))
-    print(f"Artifacts written to {args.output_dir}; model saved to {args.models_dir / name}")
+    print(f"Artifacts written to {args.output_dir}; model saved to {args.models_dir}")
 
 
 if __name__ == "__main__":

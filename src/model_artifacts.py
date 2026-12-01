@@ -18,13 +18,17 @@ RELEASE_URL = (
     "https://github.com/kadhirshankar/group-sparkle-amazon-reviews/"
     "releases/download/m4-seed49-verified-v1"
 )
-MAX_MODEL_BYTES = 20_000_000
+MAX_MODEL_BYTES = 300_000_000  # DistilBERT is ~270 MB
 
 SHA256 = {
     "multinomial_naive_bayes_bow_pipeline.joblib":
         "2e0df98822add52e0d74f53c0e1e3172de2b5dbe5ce395b27a6c277719f305a3",
     "logistic_regression_tfidf_pipeline.joblib":
         "85782818206e536afbf5e5acc71bef738c3c51a8992dd53dc393a2130ef0adcb",
+    "feedforward_nn_tfidf_pipeline.joblib":
+        "22937c3d9dbbe3ee2f6b0d84bc8f3deaaaf63d2c770ad89e3eb86fdb0ade3436",
+    "distilbert_pipeline.joblib":
+        "a1486f1ba80e0ed54ce1373c50be33d88d41efcc067754d15fec3e0071b55509",
 }
 
 

@@ -12,7 +12,7 @@ from src import model_artifacts
 
 class ReleaseDownloadTests(unittest.TestCase):
     def test_known_release_models_are_pinned(self):
-        self.assertEqual(len(model_artifacts.SHA256), 2)
+        self.assertEqual(len(model_artifacts.SHA256), 4)
         for name, checksum in model_artifacts.SHA256.items():
             self.assertTrue(name.endswith(".joblib"))
             self.assertEqual(len(checksum), 64)

@@ -23,6 +23,14 @@
       "description": "Two hidden layers (256, 64), trained in PyTorch on review title + text",
       "artifact": "models/feedforward_nn_tfidf_pipeline.joblib",
       "label_map": {}
+    },
+    {
+      "id": "distilbert",
+      "name": "DistilBERT (fine-tuned)",
+      "feature": "Pretrained transformer tokens",
+      "description": "Fine-tuned transformer, our most accurate model (runs with PyTorch on CPU)",
+      "artifact": "models/distilbert_pipeline.joblib",
+      "label_map": {}
     }
   ]
 }

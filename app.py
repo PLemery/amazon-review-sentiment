@@ -191,8 +191,7 @@ with comparison_tab:
                 chart_data = results.set_index("model")[["macro_f1"]].sort_values("macro_f1")
                 st.bar_chart(chart_data)
             st.caption(
-                "Team-reported metrics on the shared held-out test set; DistilBERT "
-                "was evaluated for the report but is not currently served by this app. "
+                "Team-reported metrics on the shared held-out test set. "
                 "Training times use different hardware."
             )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
