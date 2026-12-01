@@ -3,21 +3,44 @@
 from __future__ import annotations
 
 import json
+from html import escape
 from pathlib import Path
 
 import joblib
 import pandas as pd
 import streamlit as st
 
-from src.model_service import ModelSpec, load_registry, predict_review
+from src.model_service import ModelSpec, Prediction, load_registry, predict_review
 from src.model_artifacts import ensure_model_artifact
 
 
 ROOT = Path(__file__).resolve().parent
 REGISTRY = ROOT / "config" / "model_registry.json"
 METRICS = ROOT / "report" / "model_metrics.json"
+EXAMPLES = {
+    "Positive": "The coffee tastes fresh and delicious. I'd definitely order it again.",
+    "Negative": "These crackers were stale and tasted awful. I threw the rest away.",
+    "Mixed": "The taste was okay, but the price was high.",
+}
+DATASET_COUNTS = {"Positive": 39082, "Neutral": 3734, "Negative": 7184}
+METRIC_COLUMNS = {
+    "model": "Model",
+    "macro_f1": "Macro F1",
+    "accuracy": "Accuracy",
+    "macro_precision": "Macro precision",
+    "macro_recall": "Macro recall",
+    "training_seconds": "Train (s)",
+}
+SHORT_MODEL_NAMES = {
+    "Majority-Class Baseline": "Majority baseline",
+    "Multinomial Naive Bayes (BoW)": "Naive Bayes",
+    "Logistic Regression (TF-IDF)": "Logistic regression",
+    "Feedforward Neural Network (TF-IDF)": "Feedforward NN",
+    "DistilBERT (Fine-Tuned)": "DistilBERT",
+}
 
-st.set_page_config(page_title="Group Sparkle | Sentiment Lab", page_icon="✨", layout="wide")
+st.set_page_config(page_title="Group Sparkle | Sentiment Lab", layout="wide")
+st.html(ROOT / "assets" / "app.css")
 
 
 @st.cache_resource(show_spinner=False)
@@ -53,165 +76,228 @@ def model_states(specs: list[ModelSpec]):
     return loaded, unavailable
 
 
-try:
-    specs = load_registry(REGISTRY, ROOT)
-    ready, pending = model_states(specs)
-    registry_error = None
-except (OSError, json.JSONDecodeError, ValueError) as exc:
-    specs, ready, pending = [], [], []
-    registry_error = str(exc)
+def clear_analysis() -> None:
+    st.session_state.pop("analysis", None)
 
-with st.sidebar:
-    st.header("✨ Group Sparkle")
-    st.caption("CSE 3521 · Amazon Fine Food Reviews")
-    st.divider()
-    st.metric("Models ready", f"{len(ready)} / {len(specs)}")
-    for spec, _ in ready:
-        st.write(f"✅ {spec.name}")
-    for spec, _ in pending:
-        st.write(f"⏳ {spec.name}")
-    st.divider()
-    st.caption("Sample seed: 49 · 50,000 reviews")
-    st.caption("Predictions are produced by trained team models only.")
 
-st.title("Amazon Review Sentiment Lab")
-st.caption("Compare machine learning models on real food-review text · Group Sparkle")
-if registry_error:
-    st.error(f"Model configuration error: {registry_error}")
+def use_example(review: str) -> None:
+    st.session_state.review = review
+    clear_analysis()
 
-analyze_tab, comparison_tab, about_tab = st.tabs(
-    ["Analyze a review", "Dataset & model results", "About the project"]
-)
 
-with analyze_tab:
-    st.subheader("How does this review sound?")
-    st.write("Enter a food-product review. Available trained models will classify its sentiment side by side.")
-    review = st.text_area(
-        "Review text",
-        height=160,
-        placeholder="Example: The coffee smells amazing, tastes fresh, and arrived on time.",
-        help="Paste a real or invented review. The app does not save the text.",
-    )
-    if not ready:
-        st.info(
-            "The interface is ready, but trained model files have not been connected yet. "
-            "Once the ML team exports its pipelines, predictions will become available."
+def render_prediction(spec: ModelSpec, result: Prediction | str) -> None:
+    with st.container(key=f"prediction-{spec.id}", gap="small"):
+        st.markdown(f"**{SHORT_MODEL_NAMES.get(spec.name, spec.name)}**")
+        st.caption(spec.feature)
+        if isinstance(result, str):
+            st.error("This model couldn’t analyze the review. Try submitting it again.")
+            with st.expander("Error details"):
+                st.text(result)
+            return
+
+        sentiment = result.label.lower()
+        confidence = "" if result.confidence is None else (
+            f'<span class="prediction-probability">{result.confidence:.1%} '
+            '<span>estimated probability</span></span>'
         )
-        with st.expander("How to enable real model predictions"):
-            st.write(
-                "The two classical pipelines normally download automatically from "
-                "our checksum-verified GitHub release. If the host cannot reach GitHub, "
-                "you can generate the models locally with these commands."
-            )
-            st.code(
-                "python scripts/prepare_data.py\n"
-                "python scripts/train_m2_baselines.py\n"
-                "python scripts/train_neural_network.py",
-                language="bash",
-            )
-    elif len(ready) < 2:
-        st.warning("Only one model is connected. At least two trained models are needed for the live demonstration.")
+        st.html(
+            f'<div class="prediction-outcome">'
+            f'<strong class="sentiment sentiment-{sentiment}">{escape(result.label)}</strong>'
+            f'{confidence}</div>'
+        )
+        if result.probabilities:
+            with st.expander("Class probabilities"):
+                st.markdown("  \n".join(
+                    f"{label} · {probability:.1%}"
+                    for label, probability in result.probabilities.items()
+                ))
 
-    submitted = st.button("Analyze sentiment", type="primary", disabled=not ready)
-    if submitted:
-        if not review.strip():
-            st.warning("Enter some review text first.")
+
+def render_analyzer(specs, ready, pending) -> None:
+    analysis_workspace = st.container(border=True, key="analysis-workspace")
+    with analysis_workspace:
+        composer, output = st.columns([1.12, 1], gap="medium")
+
+    with composer, st.container(key="review-panel", gap="small"):
+        st.subheader("Review input")
+        review = st.text_area(
+            "Review text",
+            key="review",
+            height=180,
+            placeholder="Paste or type a food review…",
+            on_change=clear_analysis,
+        )
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            st.html('<span class="sample-label">Use a sample</span>', width="content")
+            for label, example in EXAMPLES.items():
+                st.button(label, key=f"example-{label}", on_click=use_example, args=(example,))
+
+        submitted = st.button("Analyze sentiment", type="primary", disabled=not ready)
+        if submitted and not review.strip():
+            st.warning("Enter review text to analyze.")
+
+    with output, st.container(key="results-panel", gap="small"):
+        st.subheader("Model predictions")
+        st.html(
+            f'<div class="readiness">Models ready <strong>{len(ready)} / {len(specs)}</strong></div>'
+        )
+        if submitted and review.strip():
+            predictions = {}
+            with st.spinner("Analyzing review…"):
+                for spec, pipeline in ready:
+                    try:
+                        predictions[spec.id] = predict_review(pipeline, spec, review)
+                    except Exception as exc:
+                        predictions[spec.id] = str(exc)
+            st.session_state.analysis = predictions
+
+        predictions = st.session_state.get("analysis", {})
+        if not ready:
+            st.warning("Predictions are unavailable. Check model availability in the About tab.")
+            st.button("Retry loading models")
         else:
-            st.markdown("#### Model predictions")
-            columns = st.columns(min(len(ready), 3))
-            for index, (spec, pipeline) in enumerate(ready):
-                with columns[index % len(columns)]:
-                    with st.container(border=True):
-                        st.markdown(f"**{spec.name}**")
-                        st.caption(spec.feature)
-                        try:
-                            prediction = predict_review(pipeline, spec, review)
-                            st.subheader(prediction.label)
-                            if prediction.confidence is not None:
-                                st.metric("Model probability", f"{prediction.confidence:.1%}")
-                                st.caption("Model-estimated probability, not a guarantee.")
-                            if prediction.probabilities:
-                                with st.expander("Class probabilities"):
-                                    for label, probability in sorted(prediction.probabilities.items()):
-                                        st.write(f"{label}: {probability:.1%}")
-                        except Exception as exc:
-                            st.error(f"Prediction unavailable: {exc}")
+            if len(ready) == 1:
+                st.info("One trained model is available.")
+            if not predictions:
+                st.html(
+                    '<div class="results-empty"><strong>Waiting for a review</strong>'
+                    '<p>Analyze a review to see how each model classifies it.</p></div>'
+                )
+            visible = [spec for spec, _ in ready if spec.id in predictions]
+            if visible:
+                with st.container(key="results-grid"):
+                    columns = st.columns(min(2, len(visible)))
+                    for index, spec in enumerate(visible):
+                        with columns[index % len(columns)]:
+                            render_prediction(spec, predictions[spec.id])
 
     if pending:
-        with st.expander("Model integration status"):
-            for spec, message in pending:
-                st.write(f"**{spec.name}** — {message}")
-            st.caption("See docs/STREAMLIT_INTEGRATION.md for the model export contract.")
+        with st.expander("Model availability", key="analyzer-model-availability"):
+            render_model_availability(ready, pending)
 
-with comparison_tab:
-    st.subheader("Dataset overview")
-    st.caption("Class counts from the Group Sparkle M1 report (seed 49); not model predictions.")
-    class_counts = pd.DataFrame(
-        {"Sentiment": ["Positive", "Neutral", "Negative"], "Reviews": [39082, 3734, 7184]}
-    ).set_index("Sentiment")
-    st.bar_chart(class_counts)
-    first, second, third = st.columns(3)
-    first.metric("Sample size", "50,000")
-    second.metric("Positive share", "78.16%")
-    third.metric("Neutral share", "7.47%")
-    st.caption("The class imbalance makes per-class and macro F1 metrics important.")
-    st.divider()
-    st.subheader("Model evaluation")
-    if METRICS.is_file():
+
+def render_model_availability(ready, pending) -> None:
+    for spec, _ in ready:
+        st.markdown(f"**{spec.name}** · Ready")
+    for spec, message in pending:
+        st.markdown(f"**{spec.name}** · Unavailable")
+        st.caption(message)
+    if not ready:
+        st.caption("The hosted app normally loads four trained pipelines from the team’s checksum-verified GitHub release.")
+
+
+def render_bars(rows: list[tuple[str, float, str, str]]) -> None:
+    items = []
+    for name, fraction, label, tone in rows:
+        percent = max(0.0, min(fraction, 1.0)) * 100
+        items.append(
+            f'<li class="comparison-row"><span>{escape(name)}</span><strong>{escape(label)}</strong>'
+            f'<div class="comparison-track" aria-hidden="true">'
+            f'<span class="bar-{tone}" style="width:{percent:.2f}%"></span></div></li>'
+        )
+    st.html(f'<ul class="comparison-bars">{"".join(items)}</ul>')
+
+
+def render_evaluation() -> None:
+    evaluation, dataset = st.columns([1.12, 1], gap="medium")
+    results = None
+    with evaluation, st.container(key="evaluation-panel"):
+        st.subheader("Macro F1 by model")
         try:
-            metrics_data = json.loads(METRICS.read_text(encoding="utf-8"))
-            rows = metrics_data.get("models", [])
-            if not isinstance(rows, list) or not rows:
-                raise ValueError("Expected a nonempty 'models' list")
-            results = pd.DataFrame(rows)
-            fields = ["model", "accuracy", "macro_precision", "macro_recall", "macro_f1", "training_seconds"]
-            available_fields = [field for field in fields if field in results.columns]
-            display = results[available_fields].copy()
-            percent_columns = ("accuracy", "macro_precision", "macro_recall", "macro_f1")
-            for metric in percent_columns:
-                if metric in display.columns:
-                    display[metric] = display[metric].map(lambda value: f"{value:.2%}")
-            if "training_seconds" in display.columns:
-                display["training_seconds"] = display["training_seconds"].map(
-                    lambda value: f"{value:,.2f}"
-                )
-            display = display.rename(
-                columns={
-                    "model": "Model",
-                    "accuracy": "Accuracy",
-                    "macro_precision": "Macro precision",
-                    "macro_recall": "Macro recall",
-                    "macro_f1": "Macro F1",
-                    "training_seconds": "Train (s)",
-                }
-            )
-            st.dataframe(display, width=950, hide_index=True, height=236)
-            if {"model", "macro_f1"}.issubset(results.columns):
-                st.markdown("#### Macro F1 by model")
-                chart_data = results.set_index("model")[["macro_f1"]].sort_values("macro_f1")
-                st.bar_chart(chart_data)
-            st.caption(
-                "Team-reported metrics on the shared held-out test set. "
-                "Training times use different hardware."
-            )
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            st.warning(f"Could not display model metrics: {exc}")
-    else:
-        st.info("Evaluation metrics will appear after the ML team adds report/model_metrics.json.")
+            metrics = json.loads(METRICS.read_text(encoding="utf-8"))
+            results = pd.DataFrame(metrics["models"]).reindex(columns=list(METRIC_COLUMNS))
+            results = results.dropna(subset=["model"])
+            for column in list(METRIC_COLUMNS)[1:]:
+                results[column] = pd.to_numeric(results[column], errors="coerce")
+            results = results.sort_values("macro_f1", ascending=False)
+            ranked = results.dropna(subset=["macro_f1"])
+        except FileNotFoundError:
+            st.info("Evaluation results haven’t been published yet.")
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            results = None
+            st.error("Evaluation results couldn’t be loaded.")
+            with st.expander("Error details"):
+                st.text(str(exc))
+        else:
+            if ranked.empty:
+                st.info("Macro F1 scores are unavailable.")
+            else:
+                st.caption("Held-out performance with equal weight for each sentiment class.")
+                render_bars([
+                    (
+                        SHORT_MODEL_NAMES.get(row.model, row.model),
+                        row.macro_f1,
+                        f"{row.macro_f1:.2%}",
+                        "leader" if index == 0 else "model",
+                    )
+                    for index, row in enumerate(ranked.itertuples(index=False))
+                ])
 
-with about_tab:
-    st.subheader("How this project works")
-    st.write(
-        "Group Sparkle compares classical machine learning with a deep/modern NLP model "
-        "on a reproducible sample of Amazon Fine Food Reviews."
+    with dataset, st.container(key="dataset-panel"):
+        st.subheader("Dataset overview")
+        total = sum(DATASET_COUNTS.values())
+        st.caption(f"{total:,} Amazon food reviews sampled with seed 49.")
+        render_bars([
+            (label, count / total, f"{count:,} · {count / total:.1%}", label.lower())
+            for label, count in DATASET_COUNTS.items()
+        ])
+
+    if results is not None and not results.empty:
+        st.divider()
+        st.subheader("Model evaluation")
+        test_rows = metrics.get("test_rows")
+        st.caption(
+            f"Shared test set of {test_rows:,} reviews. Training times depend on hardware."
+            if isinstance(test_rows, int) else "Shared test set. Training times depend on hardware."
+        )
+        st.dataframe(
+            results,
+            hide_index=True,
+            width="stretch",
+            column_config={
+                "model": st.column_config.TextColumn("Model", width=285),
+                **{
+                    field: st.column_config.NumberColumn(METRIC_COLUMNS[field], format="percent")
+                    for field in ("macro_f1", "accuracy", "macro_precision", "macro_recall")
+                },
+                "training_seconds": st.column_config.NumberColumn("Train (s)", format="%.2f"),
+            },
+        )
+
+
+def main() -> None:
+    with st.container(key="lab-heading", gap="small"):
+        st.caption("Group Sparkle / CSE 3521")
+        st.title("Amazon Review Sentiment Lab", anchor=False)
+        st.markdown("Compare the sentiment of a food review across trained models.")
+
+    try:
+        specs = load_registry(REGISTRY, ROOT)
+        ready, pending = model_states(specs)
+    except (OSError, ValueError) as exc:
+        specs, ready, pending = [], [], []
+        st.error("Model configuration couldn’t be loaded.")
+        with st.expander("Error details"):
+            st.text(str(exc))
+
+    analyze_tab, comparison_tab, about_tab = st.tabs(
+        ["Analyze a review", "Dataset & model results", "About"]
     )
-    st.markdown(
-        "**Planned feature representations:** Bag of Words and TF-IDF.  "
-        "**Planned classical models:** Naive Bayes and Logistic Regression."
-    )
-    st.write(
-        "The M1 proposal used Negative (1–2 stars), Neutral (3 stars), and Positive "
-        "(4–5 stars). If the team uses binary sentiment instead, the exported model "
-        "label mappings must be updated explicitly."
-    )
-    st.info("This app does not train models or claim results that have not been measured.")
+    with analyze_tab:
+        render_analyzer(specs, ready, pending)
+    with comparison_tab:
+        render_evaluation()
+    with about_tab:
+        st.subheader("How the models read reviews")
+        st.markdown(
+            "**Naive Bayes** uses counts of terms and short phrases. **Logistic regression** and the "
+            "**feedforward network** use TF-IDF to give more weight to distinctive terms. "
+            "**DistilBERT**, also served live, uses context and word order."
+        )
+        st.subheader("Sentiment labels")
+        st.markdown("**Positive** · 4–5 stars  \n**Neutral** · 3 stars  \n**Negative** · 1–2 stars")
+        st.subheader("Model availability")
+        render_model_availability(ready, pending)
+
+
+main()

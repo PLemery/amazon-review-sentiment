@@ -1,0 +1,91 @@
+name: Review Alex UI with all four released models
+
+on:
+  push:
+    branches: [integration/alex-ui-four-models]
+    paths:
+      - .github/workflows/check-alex-ui.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+      - name: Install app dependencies and Chromium
+        run: |
+          python -m pip install -r requirements.txt playwright
+          python -m playwright install --with-deps chromium
+      - name: Unit tests and syntax check
+        run: |
+          python -m unittest discover -s tests -p 'test_model_artifacts.py' -v
+          python -m unittest discover -s tests -p 'test_model_service.py' -v
+          python -m unittest discover -s tests -p 'test_m3_report_metrics.py' -v
+          python -m py_compile app.py scripts/capture_streamlit_screenshots.py
+      - name: Download and run all four real released models
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import joblib
+          from src.model_artifacts import ensure_model_artifact
+          from src.model_service import load_registry, predict_review
+          specs = load_registry(Path("config/model_registry.json"), Path.cwd())
+          assert len(specs) == 4, len(specs)
+          for spec in specs:
+              ensure_model_artifact(spec.artifact_path)
+              assert spec.artifact_path.is_file(), spec.name
+              model = joblib.load(spec.artifact_path)
+              for review in ("The snacks taste fresh and delicious.", "The food was terrible and stale."):
+                  result = predict_review(model, spec, review)
+                  print(spec.name, repr(review), result.label, result.confidence)
+          print("Four trusted models loaded; predictions returned successfully.")
+          PY
+      - name: Start redesigned Streamlit app
+        run: |
+          (python -m streamlit run app.py --server.headless true --server.port 8501 > /tmp/streamlit.log 2>&1 &)
+          for i in $(seq 1 50); do
+            if curl -fsS http://127.0.0.1:8501/_stcore/health; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/streamlit.log
+          exit 1
+      - name: Verify new UI and screenshots with four models
+        run: |
+          python scripts/capture_streamlit_screenshots.py
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright, expect
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(headless=True, args=["--no-sandbox"])
+              page = browser.new_page(viewport={"width":1440,"height":950})
+              page.goto("http://127.0.0.1:8501", wait_until="domcontentloaded",timeout=90000)
+              page.get_by_text("Amazon Review Sentiment Lab", exact=True).wait_for(timeout=90000)
+              page.get_by_role("button", name="Negative", exact=True).click()
+              review_box = page.get_by_role("textbox", name="Review text")
+              expect(review_box).to_have_value("These crackers were stale and tasted awful. I threw the rest away.", timeout=25000)
+              page.get_by_role("button", name="Analyze sentiment").click()
+              for model_id in ("multinomial_naive_bayes_bow","logistic_regression_tfidf","feedforward_nn_tfidf","distilbert"):
+                  page.locator(f".st-key-prediction-{model_id} .sentiment").wait_for(timeout=30000)
+              page.get_by_role("tab",name="Dataset & model results").click()
+              page.get_by_text("Macro F1 by model", exact=True).wait_for(timeout=20000)
+              browser.close()
+          print("Passed live UI smoke checks.")
+          PY
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alex-ui-m4-verified-screenshots
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            outputs/m3_app/*.png
+            /tmp/streamlit.log
