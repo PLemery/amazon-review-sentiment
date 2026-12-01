@@ -28,7 +28,8 @@ code; none were made up.
 
 AI assistance (Claude Code) was used to research ways to improve the two
 models, write experiment code to test them, and add the changes that helped
-to the training scripts. All results come from actually running the code.
+to the training scripts, and to set up DistilBERT to run in the Streamlit app.
+All results come from actually running the code.
 
 ## M3 Streamlit reporting improvements
 

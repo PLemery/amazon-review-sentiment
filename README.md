@@ -57,17 +57,14 @@ python -m streamlit run app.py
 
 On Windows, activate with `.venv\Scripts\activate`.
 
-The deployed Streamlit app does **not** require PyTorch or Hugging Face Transformers. To retrain the team's classical, neural, and DistilBERT models, first run `python -m pip install -r requirements-training.txt`. Model training runs locally; the public app only loads fitted models.
+The app runs DistilBERT with PyTorch on the CPU, so `requirements.txt` installs the CPU-only PyTorch build and Hugging Face Transformers. To retrain the team's classical, neural, and DistilBERT models, first run `python -m pip install -r requirements-training.txt`. Model training runs locally; the public app only loads fitted models.
 
-For deployment, the two verified classical models automatically download from the team's [checksum-verified GitHub release](https://github.com/kadhirshankar/group-sparkle-amazon-reviews/releases/tag/m4-seed49-verified-v1). Downloaded models are checked against exact SHA-256 values in `src/model_artifacts.py` before being loaded. The optional feedforward neural model can still be trained locally using the commands below, but is not required for the deployed two-model demo. No dataset CSV is shipped in the app.
+For deployment, all four models automatically download from the team's [checksum-verified GitHub release](https://github.com/kadhirshankar/group-sparkle-amazon-reviews/releases/tag/m4-seed49-verified-v1). Downloaded models are checked against exact SHA-256 values in `src/model_artifacts.py` before being loaded. No dataset CSV is shipped in the app.
 
 The **Dataset & model results** tab reads the team-reported M3 comparison
 from `report/model_metrics.json` and shows a macro-F1 comparison chart.
-The reported five-model table includes DistilBERT, which was evaluated for
-the report but **is not one of the models served by this application**.
-The two classical models are now available from GitHub Releases, so a fresh
-checkout can make real predictions without a local Kaggle CSV. The trained
-feedforward neural artifact is optional for local use only.
+Because the models come from GitHub Releases, a fresh checkout can make real
+predictions without a local Kaggle CSV.
 
 See [M3 app handoff and screenshot checklist](docs/M3_APP_HANDOFF.md).
 
@@ -107,7 +104,7 @@ caffeinate -i python scripts/train_distilbert.py   # on Mac, caffeinate keeps th
 
 This fine-tunes the pretrained `distilbert-base-uncased` model (Hugging Face Transformers) for 3 epochs, keeping the epoch with the best validation macro F1, on the same training, validation, and test sets as the neural network above.
 
-Changes since Milestone 3, each chosen on the validation set: Summary + Text input, a learning rate that warms up then decays, long reviews keep their first and last 127 tokens instead of only the first 254, class-weighted focal loss, and per-class cutoffs built into the classifier's bias. The first run downloads the pretrained model (about 260 MB). Training takes about 40 minutes on an Apple Silicon Mac GPU (M3 Pro) and much longer on a CPU only. Results can differ slightly between runs on a GPU, even with the same seed. Results go to `outputs/m4/` and the fine-tuned model to `models/distilbert/`. The Streamlit app does not use this model.
+Changes since Milestone 3, each chosen on the validation set: Summary + Text input, a learning rate that warms up then decays, long reviews keep their first and last 127 tokens instead of only the first 254, class-weighted focal loss, and per-class cutoffs built into the classifier's bias. The first run downloads the pretrained model (about 260 MB). Training takes about 40 minutes on an Apple Silicon Mac GPU (M3 Pro) and much longer on a CPU only. Results can differ slightly between runs on a GPU, even with the same seed. Results go to `outputs/m4/` and the app-ready model to `models/distilbert_pipeline.joblib` (about 270 MB), which the Streamlit app runs on the CPU.
 
 ## Links
 

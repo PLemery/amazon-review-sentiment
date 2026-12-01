@@ -3,3 +3,8 @@ pandas==2.3.3
 numpy==2.5.5
 scikit-learn==1.9.1
 joblib==1.6.0
+# PyTorch for DistilBERT. On the Linux server (Streamlit Cloud, Python 3.14) use the CPU-only build:
+# the default Linux build bundles GPU libraries and is several GB.
+torch @ https://download.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp314-cp314-manylinux_2_28_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"
+torch==2.15.0 ; sys_platform != "linux" or platform_machine != "x86_64"
+transformers==5.24.0
