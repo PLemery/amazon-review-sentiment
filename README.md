@@ -2,7 +2,9 @@
 
 **CSE 3521 · Dr. Thomas Torku**
 
-We plan to compare machine learning models for classifying Amazon food reviews as positive, neutral, or negative and build a Streamlit app to display their predictions.
+We compare classical machine learning and deep learning models for classifying Amazon food reviews as positive, neutral, or negative, and serve all of them side by side in a live Streamlit app.
+
+**Live app:** https://group-sparkle-amazon-reviews-cpxkdw3k7qspxcssk2glkh.streamlit.app/
 
 ## Team
 
@@ -24,12 +26,26 @@ We plan to compare machine learning models for classifying Amazon food reviews a
 - Create the sample with `python scripts/prepare_data.py` (reproduces the instructor's seed-49 sample exactly from Kaggle's `Reviews.csv`).
 - Dataset files are kept locally and are not uploaded to GitHub.
 
-## Proposed Approach
+## Approach
 
 - **Labels:** Negative (1–2 stars), neutral (3 stars), positive (4–5 stars)
-- **Features:** Bag of Words and TF-IDF
-- **Models:** Naive Bayes, Logistic Regression, and a feedforward neural network
-- **App:** Streamlit
+- **Features:** Bag of Words and TF-IDF (classical models and the neural network); DistilBERT's own tokenizer
+- **Models:** Naive Bayes, Logistic Regression, a feedforward neural network (PyTorch), and fine-tuned DistilBERT (Hugging Face)
+- **App:** Streamlit, serving all four trained models
+
+## Results
+
+Held-out test set of 9,279 reviews (20% stratified split, seed 49). Macro F1 is the main metric because 78% of reviews are positive.
+
+| Model | Accuracy | Macro F1 |
+| --- | --- | --- |
+| Majority-class baseline | 78.14% | 0.2924 |
+| Naive Bayes (Bag of Words) | 81.57% | 0.6301 |
+| Logistic Regression (TF-IDF) | 79.74% | 0.6331 |
+| Feedforward neural network (TF-IDF) | 86.42% | 0.6863 |
+| DistilBERT (fine-tuned) | **89.46%** | **0.7508** |
+
+The neural network and DistilBERT read each review's title plus its text; the other models read the text only. Full results are in `report/model_metrics.json`.
 
 ## Project Files
 
@@ -46,70 +62,35 @@ We plan to compare machine learning models for classifying Amazon food reviews a
 
 ## Run Locally
 
-Requires Python 3.14 (see `.python-version`). The app installs only the lightweight runtime packages in `requirements.txt`. To retrain models, also install `requirements-training.txt`.
+Requires Python 3.14.
 
 ```sh
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt   # exact versions are pinned so results match across machines
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-On Windows, activate with `.venv\Scripts\activate`.
+The trained models download automatically from a [GitHub release](https://github.com/kadhirshankar/group-sparkle-amazon-reviews/releases/tag/m4-seed49-verified-v1) and are checked against pinned SHA-256 hashes before loading, so no dataset is needed to run the app.
 
-The app runs DistilBERT with PyTorch on the CPU, so `requirements.txt` installs the CPU-only PyTorch build and Hugging Face Transformers. To retrain the team's classical, neural, and DistilBERT models, first run `python -m pip install -r requirements-training.txt`. Model training runs locally; the public app only loads fitted models.
+## Retrain the Models
 
-For deployment, all four models automatically download from the team's [checksum-verified GitHub release](https://github.com/kadhirshankar/group-sparkle-amazon-reviews/releases/tag/m4-seed49-verified-v1). Downloaded models are checked against exact SHA-256 values in `src/model_artifacts.py` before being loaded. No dataset CSV is shipped in the app.
-
-The **Dataset & model results** tab reads the team-reported M3 comparison
-from `report/model_metrics.json` and shows a macro-F1 comparison chart.
-Because the models come from GitHub Releases, a fresh checkout can make real
-predictions without a local Kaggle CSV.
-
-See [M3 app handoff and screenshot checklist](docs/M3_APP_HANDOFF.md).
-
-
-## Reproduce Milestone 2
-
-After placing the Kaggle `Reviews.csv` file in `data/`, run:
+Place Kaggle's `Reviews.csv` in `data/`, install the training packages, then run:
 
 ```sh
-python scripts/prepare_data.py
-python scripts/train_m2_baselines.py
+python -m pip install -r requirements-training.txt
+python scripts/prepare_data.py              # recreate the seed-49 sample
+python scripts/train_m2_baselines.py        # Naive Bayes + Logistic Regression (seconds)
+python scripts/train_neural_network.py      # feedforward neural network (~20 seconds)
+python scripts/train_distilbert.py          # DistilBERT (~40 minutes on a Mac GPU)
 ```
 
-The training command evaluates Naive Bayes with Bag of Words and Logistic Regression with TF-IDF against a majority-class baseline on the same held-out test set. It writes metrics, class reports, confusion matrices, informative-feature charts, and ten reproducible misclassified examples to `outputs/m2/`.
-
-## Reproduce Milestone 4: Neural Network
-
-After creating the sample above, run:
-
-```sh
-python scripts/train_neural_network.py
-```
-
-This trains a feedforward neural network in PyTorch on TF-IDF features and tests it on the same 20% test set as the baselines. 10% of the training set is held out for validation and early stopping, so the network trains on 72% of the data while the baselines train on the full 80%.
-
-Changes since Milestone 3, each chosen on the validation set: the input is the review's Summary (title) plus its Text, the TF-IDF vocabulary is 30,000 words and phrases instead of 10,000, and per-class cutoffs tuned on validation are built into the last layer's bias. The baselines still use Text only with 10,000 features.
-
-The command takes about 20 seconds on a laptop CPU and writes metrics, a class report, a confusion matrix, and training/validation loss curves to `outputs/m4/`. It saves the model to `models/feedforward_nn_tfidf_pipeline.joblib`.
-
-The saved model stores the network's weights as NumPy arrays, so the Streamlit app runs it with NumPy and does not need PyTorch installed. PyTorch is only needed for training.
-
-## Reproduce Milestone 4: DistilBERT
-
-```sh
-caffeinate -i python scripts/train_distilbert.py   # on Mac, caffeinate keeps the computer awake; elsewhere drop it
-```
-
-This fine-tunes the pretrained `distilbert-base-uncased` model (Hugging Face Transformers) for 3 epochs, keeping the epoch with the best validation macro F1, on the same training, validation, and test sets as the neural network above.
-
-Changes since Milestone 3, each chosen on the validation set: Summary + Text input, a learning rate that warms up then decays, long reviews keep their first and last 127 tokens instead of only the first 254, class-weighted focal loss, and per-class cutoffs built into the classifier's bias. The first run downloads the pretrained model (about 260 MB). Training takes about 40 minutes on an Apple Silicon Mac GPU (M3 Pro) and much longer on a CPU only. Results can differ slightly between runs on a GPU, even with the same seed. Results go to `outputs/m4/` and the app-ready model to `models/distilbert_pipeline.joblib` (about 270 MB), which the Streamlit app runs on the CPU.
+Results go to `outputs/` and trained models to `models/`. All models use the same seed-49 split and 9,279-review test set. See [scripts/README.md](scripts/README.md) for details.
 
 ## Links
 
 **Shared document:** https://docs.google.com/document/d/1HP2zxPhRQ9PAxWdidu5RLEmWWBOjoxWcxOxiRcMLlnM/edit
 
-**Live app:** https://group-sparkle-amazon-reviews-cpxkdw3k7qspxcssk2glkh.streamlit.app/ (Streamlit Community Cloud; two trained classical models loaded in deployment screenshot, November 26, 2026).
+**Live app:** https://group-sparkle-amazon-reviews-cpxkdw3k7qspxcssk2glkh.streamlit.app/ (Streamlit Community Cloud; serves all four trained models).
 
 **Deployment guide:** [docs/STREAMLIT_CLOUD_DEPLOYMENT.md](docs/STREAMLIT_CLOUD_DEPLOYMENT.md)
