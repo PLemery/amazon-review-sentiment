@@ -1,9 +1,9 @@
 {
-  "source": "Group Sparkle M3 comparison table (team-reported held-out test metrics)",
+  "source": "Group Sparkle final (M4) comparison table (team-reported held-out test metrics)",
   "source_sample_size": 50000,
   "test_rows": 9279,
   "split_seed": 49,
-  "note": "Training times are hardware-dependent. DistilBERT was trained on Apple M3 Pro GPU; other models on CPU.",
+  "note": "Training times are hardware-dependent. DistilBERT was trained on Apple M3 Pro GPU; other models on CPU. The neural network and DistilBERT use the review title (Summary) plus text; the other models use text only.",
   "models": [
     {
       "model": "Majority-Class Baseline",
@@ -31,19 +31,19 @@
     },
     {
       "model": "Feedforward Neural Network (TF-IDF)",
-      "accuracy": 0.791,
-      "macro_precision": 0.6009,
-      "macro_recall": 0.6865,
-      "macro_f1": 0.6268,
-      "training_seconds": 7.53
+      "accuracy": 0.8642,
+      "macro_precision": 0.6775,
+      "macro_recall": 0.6961,
+      "macro_f1": 0.6863,
+      "training_seconds": 18.29
     },
     {
       "model": "DistilBERT (Fine-Tuned)",
-      "accuracy": 0.8321,
-      "macro_precision": 0.6625,
-      "macro_recall": 0.7539,
-      "macro_f1": 0.6888,
-      "training_seconds": 1526.8
+      "accuracy": 0.8946,
+      "macro_precision": 0.7359,
+      "macro_recall": 0.7736,
+      "macro_f1": 0.7508,
+      "training_seconds": 2370.42
     }
   ]
 }

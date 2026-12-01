@@ -34,6 +34,23 @@ def prepare_data(data_path):
     return train, val, test
 
 
+def review_input(df):
+    """Summary (the review's title) + full text: the title often states the verdict directly."""
+    return df["Summary"].fillna("") + ". " + df["Text"]
+
+
+def tune_cutoffs(val_scores, y_val):
+    """Score bonuses for Negative/Neutral (Positive stays 0) that give the best validation macro F1."""
+    best_f1, best_bonus = f1_score(y_val, val_scores.argmax(1), average="macro"), np.zeros(3)
+    for neg in np.arange(-2, 2.01, 0.1):
+        for neu in np.arange(-2, 2.01, 0.1):
+            bonus = np.array([neg, neu, 0.0])
+            f1 = f1_score(y_val, (val_scores + bonus).argmax(1), average="macro")
+            if f1 > best_f1:
+                best_f1, best_bonus = f1, bonus
+    return best_bonus
+
+
 def to_ints(df):
     """"Negative"/"Neutral"/"Positive" -> 0/1/2"""
     return np.array([LABELS.index(label) for label in df["sentiment"]])
@@ -49,15 +66,15 @@ def batches(X, y, batch_size=256, shuffle=False):
 
 
 def evaluate(model, X, y, loss_fn):
-    """Average loss and predicted class numbers, with dropout off and no gradients."""
+    """Average loss and raw class scores (logits), with dropout off and no gradients."""
     model.eval()
-    total_loss, predictions = 0.0, []
+    total_loss, scores = 0.0, []
     with torch.no_grad():
         for features, labels in batches(X, y):
             logits = model(features)
             total_loss += loss_fn(logits, labels).item() * len(labels)
-            predictions.append(logits.argmax(dim=1).numpy())
-    return total_loss / len(y), np.concatenate(predictions)
+            scores.append(logits.numpy())
+    return total_loss / len(y), np.concatenate(scores)
 
 
 def train_model(train_data, val_data, hidden1=256, hidden2=64, dropout=0.3, lr=1e-3, max_epochs=20, patience=3):
@@ -85,8 +102,8 @@ def train_model(train_data, val_data, hidden1=256, hidden2=64, dropout=0.3, lr=1
             optimizer.step()                   # 5. update the weights
             total_loss += loss.item() * len(labels)
 
-        val_loss, val_predictions = evaluate(model, X_val, y_val, loss_fn)
-        val_f1 = f1_score(y_val, val_predictions, average="macro")
+        val_loss, val_scores = evaluate(model, X_val, y_val, loss_fn)
+        val_f1 = f1_score(y_val, val_scores.argmax(1), average="macro")
         history.append({"epoch": epoch, "train_loss": total_loss / len(y_train), "val_loss": val_loss, "val_macro_f1": val_f1})
         print(f"epoch {epoch:2d}  train loss {history[-1]['train_loss']:.4f}  val loss {val_loss:.4f}  val macro F1 {val_f1:.4f}")
 
@@ -101,7 +118,7 @@ def train_model(train_data, val_data, hidden1=256, hidden2=64, dropout=0.3, lr=1
     return model, history
 
 
-def save_loss_curves(history, output_dir, name, title):
+def save_loss_curves(history, output_dir, name, title, loss_name="Class-weighted cross-entropy"):
     """Training vs validation loss (left) and validation macro F1 (right), per epoch."""
     df = pd.DataFrame(history)
     df.to_csv(output_dir / f"{name}_history.csv", index=False)
@@ -110,7 +127,7 @@ def save_loss_curves(history, output_dir, name, title):
     fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.5))
     left.plot(df["epoch"], df["train_loss"], "o-", label="Training loss")
     left.plot(df["epoch"], df["val_loss"], "o-", label="Validation loss")
-    left.set(title="Loss per epoch", xlabel="Epoch", ylabel="Class-weighted cross-entropy")
+    left.set(title="Loss per epoch", xlabel="Epoch", ylabel=loss_name)
     right.plot(df["epoch"], df["val_macro_f1"], "o-", color="tab:green")
     right.set(title="Validation macro F1 per epoch", xlabel="Epoch", ylabel="Macro F1")
     for ax in (left, right):
@@ -143,7 +160,7 @@ def export_pipeline(model, vectorizer, X_test, test_texts):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("data/group_sample_seed49.csv"))
-    parser.add_argument("--output-dir", type=Path, default=Path("outputs/m3"))
+    parser.add_argument("--output-dir", type=Path, default=Path("outputs/m4"))
     parser.add_argument("--models-dir", type=Path, default=Path("models"))
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -153,15 +170,22 @@ def main():
 
     # timed like the baselines' pipeline.fit(): fitting TF-IDF + training the model
     started = time.perf_counter()
-    vectorizer = make_vectorizer("tfidf")
-    X_train = vectorizer.fit_transform(train["Text"])  # vocabulary learned from training reviews only
-    X_val = vectorizer.transform(val["Text"])
+    vectorizer = make_vectorizer("tfidf").set_params(max_features=30000)  # 30k beat 10k and 50k on validation
+    X_train = vectorizer.fit_transform(review_input(train))  # vocabulary learned from training reviews only
+    X_val = vectorizer.transform(review_input(val))
     model, history = train_model((X_train, to_ints(train)), (X_val, to_ints(val)))
+    _, val_scores = evaluate(model, X_val, to_ints(val), nn.CrossEntropyLoss())
+    bonus = tune_cutoffs(val_scores, to_ints(val))
+    with torch.no_grad():  # bake the cutoffs into the last layer's bias, so every copy of the model uses them
+        model.layers[-1].bias += torch.tensor(bonus, dtype=torch.float32)
+    print(f"Cutoff bonuses (Negative, Neutral, Positive): {bonus.round(1)}")
     seconds = time.perf_counter() - started
 
-    X_test, y_test, test_texts = vectorizer.transform(test["Text"]), to_ints(test), test["Text"]
+    test_texts = review_input(test)
+    X_test, y_test = vectorizer.transform(test_texts), to_ints(test)
 
-    _, test_predictions = evaluate(model, X_test, y_test, nn.CrossEntropyLoss())
+    _, test_scores = evaluate(model, X_test, y_test, nn.CrossEntropyLoss())
+    test_predictions = test_scores.argmax(1)
     y_true = np.array(LABELS)[y_test]  # back to "Negative"/"Neutral"/"Positive" to match the baselines
     y_pred = np.array(LABELS)[test_predictions]
 

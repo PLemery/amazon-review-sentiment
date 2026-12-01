@@ -16,13 +16,13 @@ python scripts/train_naive_bayes.py
 python scripts/train_logistic_regression.py
 ```
 
-Train the Milestone 3 feedforward neural network (PyTorch). It writes results to `outputs/m3/` and the model to `models/`:
+Train the feedforward neural network (PyTorch). It writes results to `outputs/m4/` and the model to `models/`:
 
 ```sh
 python scripts/train_neural_network.py
 ```
 
-Fine-tune DistilBERT (about 30 minutes on an Apple Silicon Mac GPU). It writes results to `outputs/m3/` and the model to `models/distilbert/`:
+Fine-tune DistilBERT (about 40 minutes on an Apple Silicon Mac GPU). It writes results to `outputs/m4/` and the model to `models/distilbert/`:
 
 ```sh
 python scripts/train_distilbert.py
