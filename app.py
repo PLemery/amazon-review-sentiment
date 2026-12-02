@@ -20,7 +20,7 @@ METRICS = ROOT / "report" / "model_metrics.json"
 EXAMPLES = {
     "Positive": "The coffee tastes fresh and delicious. I'd definitely order it again.",
     "Negative": "These crackers were stale and tasted awful. I threw the rest away.",
-    "Mixed": "The taste was okay, but the price was high.",
+    "Mixed": "I wanted to love these chips. The flavor is good but they were mostly broken crumbs.",
 }
 DATASET_COUNTS = {"Positive": 39082, "Neutral": 3734, "Negative": 7184}
 METRIC_COLUMNS = {
