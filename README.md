@@ -2,7 +2,7 @@
 
 We compare classical machine learning and deep learning models for classifying Amazon food reviews as positive, neutral, or negative, and serve all of them side by side in a live Streamlit app.
 
-**Live app:** _link coming soon_
+**Live app:** https://amazon-review-sentiment-demo.streamlit.app/
 
 > **About this repo:** This is Parker Lemery's copy of a team project built by Group Sparkle for CSE 3521 (Introduction to Artificial Intelligence) at The Ohio State University, taught by Dr. Thomas Torku. The original team repository is [kadhirshankar/group-sparkle-amazon-reviews](https://github.com/kadhirshankar/group-sparkle-amazon-reviews), and the full commit history is kept here, so each teammate's work stays credited to them. My role was Deep Learning Engineer: I built the feedforward neural network and fine-tuned DistilBERT.
 
@@ -89,7 +89,7 @@ Results go to `outputs/` and trained models to `models/`. All models use the sam
 
 ## Links
 
-**Live app:** _link coming soon_ (Streamlit Community Cloud; serves all four trained models).
+**Live app:** https://amazon-review-sentiment-demo.streamlit.app/ (Streamlit Community Cloud; serves all four trained models).
 
 **Original team repo:** https://github.com/kadhirshankar/group-sparkle-amazon-reviews
 
