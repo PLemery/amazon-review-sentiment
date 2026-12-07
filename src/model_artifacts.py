@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 
 
 RELEASE_URL = (
-    "https://github.com/kadhirshankar/group-sparkle-amazon-reviews/"
+    "https://github.com/PLemery/amazon-review-sentiment/"
     "releases/download/m4-seed49-verified-v1"
 )
 MAX_MODEL_BYTES = 300_000_000  # DistilBERT is ~270 MB

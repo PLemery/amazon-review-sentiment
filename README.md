@@ -1,10 +1,10 @@
-# Group Sparkle — Amazon Food Review Sentiment Analysis
-
-**CSE 3521 · Dr. Thomas Torku**
+# Amazon Food Review Sentiment Analysis
 
 We compare classical machine learning and deep learning models for classifying Amazon food reviews as positive, neutral, or negative, and serve all of them side by side in a live Streamlit app.
 
-**Live app:** https://group-sparkle-amazon-reviews-cpxkdw3k7qspxcssk2glkh.streamlit.app/
+**Live app:** _link coming soon_
+
+> **About this repo:** This is Parker Lemery's copy of a team project built by Group Sparkle for CSE 3521 (Introduction to Artificial Intelligence) at The Ohio State University, taught by Dr. Thomas Torku. The original team repository is [kadhirshankar/group-sparkle-amazon-reviews](https://github.com/kadhirshankar/group-sparkle-amazon-reviews), and the full commit history is kept here, so each teammate's work stays credited to them. My role was Deep Learning Engineer: I built the feedforward neural network and fine-tuned DistilBERT.
 
 ## Team
 
@@ -71,7 +71,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-The trained models download automatically from a [GitHub release](https://github.com/kadhirshankar/group-sparkle-amazon-reviews/releases/tag/m4-seed49-verified-v1) and are checked against pinned SHA-256 hashes before loading, so no dataset is needed to run the app.
+The trained models download automatically from a [GitHub release](https://github.com/PLemery/amazon-review-sentiment/releases/tag/m4-seed49-verified-v1) and are checked against pinned SHA-256 hashes before loading, so no dataset is needed to run the app.
 
 ## Retrain the Models
 
@@ -89,8 +89,8 @@ Results go to `outputs/` and trained models to `models/`. All models use the sam
 
 ## Links
 
-**Shared document:** https://docs.google.com/document/d/1HP2zxPhRQ9PAxWdidu5RLEmWWBOjoxWcxOxiRcMLlnM/edit
+**Live app:** _link coming soon_ (Streamlit Community Cloud; serves all four trained models).
 
-**Live app:** https://group-sparkle-amazon-reviews-cpxkdw3k7qspxcssk2glkh.streamlit.app/ (Streamlit Community Cloud; serves all four trained models).
+**Original team repo:** https://github.com/kadhirshankar/group-sparkle-amazon-reviews
 
 **Deployment guide:** [docs/STREAMLIT_CLOUD_DEPLOYMENT.md](docs/STREAMLIT_CLOUD_DEPLOYMENT.md)
